@@ -75,7 +75,7 @@ def build(products, out, where="true", block_size=1024, layer="Open Food Facts",
             while len(pending) > n: blocks.append(pending.pop(0).result())
         for ch in chunks(): count += len(ch["barcode"]); pending.append(pool.submit(block, ch)); drain(24)
         drain(0)
-    meta = {"format": "world-food-pack-v1", "check": "world-food-check-v2", "layer": layer, "products": count, "blockSize": block_size,
+    meta = {"format": "world-food-pack-v1", "check": "world-food-check-v3", "layer": layer, "products": count, "blockSize": block_size,
             "date": date or datetime.date.today().isoformat(), **CREDITS[layer]} | (extra or {})
     return count, write(out, blocks, meta)
 if __name__ == "__main__":

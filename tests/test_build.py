@@ -16,10 +16,11 @@ class WorldFood(unittest.TestCase):
         cls.t = tempfile.TemporaryDirectory(); d = cls.t.name
         rows = [row("0012345678905", 400, 10, 60, 13.3, sugars_100g=5), row("96385074", 42, 0, 10.6, 0, quantity="330 ml"),
                 row("4006381333931", 1674, 10, 60, 13.3), row("4006381333932", 400, 10, 60, 13.3), row("5901234123457", 400, 90, 60, 13),
-                row("0036000291452", "", 10, 60, 13), row("8712345678906", 800, 2, 10, 2), row("4902102072618", "", 5, 10, 2), row("5000159407236", 200, 10, 10, 13.3), row("012345678905", 90, 1, 1, 1)]
+                row("0036000291452", "", 10, 60, 13), row("8712345678906", 800, 2, 10, 2), row("4902102072618", "", 5, 10, 2), row("5000159407236", 200, 10, 10, 13.3), row("012345678905", 90, 1, 1, 1),
+                row("4000417025005", 400, 10, 60, 13.3), row("7613035334403", 400, 10, 60, 13.3)]
         with gzip.open(d + "/off.csv.gz", "wt") as f: f.write("\t".join(COLS) + "\n" + "\n".join(rows) + "\n")
         duckdb.sql(f"copy (select '4902102072618' barcode, 78.0 kcal, 5.0 protein, 10.0 carbs, 2.0 fat, 'g' basis, 'ocr_json' as method, 0.98 confidence) to '{d}/r.parquet'")
-        duckdb.sql(f"copy (select '5000159407236' barcode, 400.0 kcal, 20.0 protein, 20.0 carbs, 26.7 fat, 'g' basis, 0.98 confidence, '100g' evidence, false prepared, epoch(date '2026-06-01')::bigint photo_uploaded) to '{d}/ph.parquet'")
+        duckdb.sql(f"copy (select '5000159407236' barcode, 400.0 kcal, 20.0 protein, 20.0 carbs, 26.7 fat, 'g' basis, 0.98 confidence, '100g' evidence, false prepared, epoch(date '2026-06-01')::bigint photo_uploaded union all select '4000417025005', 300, 12, 50, 6, 'g', 0.98, '100g', false, epoch(date '2019-06-01')::bigint union all select '7613035334403', 400, 0, 60, 13.3, 'g', 0.98, '100g', false, epoch(date '2026-06-01')::bigint) to '{d}/ph.parquet'")
         for args in (["extract_off.py", d+"/off.csv.gz", d+"/off.parquet"], ["clean.py", d+"/off.parquet", d+"/p.parquet", "--recovered", d+"/r.parquet", "--photos", d+"/ph.parquet"], ["pack.py", d+"/p.parquet", d+"/w.bwf"]):
             r = run(*args); assert r.returncode == 0, r.stderr
         cls.p = {x["barcode"]: x for x in duckdb.sql(f"select * from '{d}/p.parquet'").to_arrow_table().to_pylist()}
@@ -35,6 +36,8 @@ class WorldFood(unittest.TestCase):
     def test_disagreeing_energy_is_flagged(self): self.assertTrue(self.p[8712345678906]["w_energy"])
     def test_recovered_record_is_kept(self): self.assertEqual((self.p[4902102072618]["kcal"], self.p[4902102072618]["source"]), (78, "off-ocr_json"))
     def test_wrong_serving_values_are_replaced_from_the_label_photo(self): self.assertEqual((self.p[5000159407236]["kcal"], self.p[5000159407236]["protein"], self.p[5000159407236]["source"]), (400, 20, "off-ocr_json"))
+    def test_an_old_photo_only_warns_about_a_sound_record(self): self.assertEqual((self.p[4000417025005]["kcal"], self.p[4000417025005]["photo"], self.p[4000417025005]["w_photo"]), (400, "older photo", True))
+    def test_a_row_the_reader_lost_does_not_erase_a_nutrient(self): self.assertEqual((self.p[7613035334403]["protein"], self.p[7613035334403]["photo"]), (10, "photo misread"))
     def test_volume_basis(self): self.assertEqual(self.p[96385074]["basis"], "ml")
     def test_pack_reads_back(self): r = run("verify.py", self.t.name+"/w.bwf", self.t.name+"/p.parquet"); self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
     def test_release_refuses_a_collapse(self):

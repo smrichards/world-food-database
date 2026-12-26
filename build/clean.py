@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""world-food-check-v2: decide which records to keep, repair, warn about or refuse.
+"""world-food-check-v3: decide which records to keep, repair, warn about or refuse.
 
 Input: slim Open Food Facts parquet; optional recovered.parquet (nutrition read from labels for records without any),
 optional photo readings (one row per photo or per barcode: the product's own nutrition photo read by OCR) and optional
@@ -107,8 +107,11 @@ c.execute(f"""create temp table decided as select *, {prop} as scaled, case
      when {prop} and k < 1 then 'photo: scaled'
      when {prop} and (pprep or cooked_kind) and not coalesce(serving_quantity > 0 and (abs(k*serving_quantity/100-1) < 0.06 or abs(k*100/serving_quantity-1) < 0.06), false) then 'photo shows prepared food'
      when {prop} then 'photo: scaled'
+     -- everything matches except one nutrient the photo gives as zero: a row the reader lost, not a new recipe
+     when ph_macros = 2 and near(kcal,pk,15) and ((pp=0 and protein>1.5) or (pc=0 and carbs>1.5) or (pf=0 and fat>1.5)) then 'photo misread'
      when owner is not null and not {year(2021)} then 'older photo'
-     when not {year(2018)} then 'older photo'
+     -- USDA backs a photo from before 2020 less often than a record that makes sense (21 to 36), and newer photos more often (3 to 1 where USDA is newer still)
+     when not {year(2018)} or (not {year(2020)} and {fits('kcal_raw')}) then 'older photo'
      else 'photo: other values' end as photo from seen""")
 c.execute("""create temp table repaired as select * replace(
      case when photo like 'photo:%' then pk when photo='photo agrees' then kcal_raw else kcal end as kcal,

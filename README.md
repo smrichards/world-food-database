@@ -21,11 +21,11 @@ Contains information from Open Food Facts, © Open Food Facts contributors, whic
 ## What was changed
 
 Barcodes with a wrong check digit are left out, and one record is kept per barcode. Impossible records are refused. Calories are corrected when the
-cause is clear, such as kilojoules typed as kilocalories. About 73,000 products have values read from their own label photo on Open Food Facts, either
-because the record had none or because the newest clear photo disagreed. Records that still look doubtful carry a warning flag. A missing nutrient stays
+cause is clear, such as kilojoules typed as kilocalories. About 106,000 products have values read from their own label photo on Open Food Facts: 73,000
+had none, and in 33,000 the newest clear photo disagreed with the record. Records that still look doubtful carry a warning flag. A missing nutrient stays
 missing; it is never written as zero. Everything read from photos is in `data/`, under the ODbL too.
 
-The data is crowd-entered. In a check of 137 records against photographs of their labels, 81.8% matched on calories, protein, carbohydrate and fat
+The data is crowd-entered. In a check of 137 records against photographs of their labels, 83.9% matched on calories, protein, carbohydrate and fat
 together. **Check the package when it matters, especially for allergies or a medical diet.** This is not medical advice, and there is no warranty.
 
 ## Building it

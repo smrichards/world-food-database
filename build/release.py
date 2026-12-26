@@ -20,7 +20,7 @@ if not a.base:
 else:
     old = json.load(open(a.base_manifest)); before = con.execute(f"select count(*) from '{a.base}'").fetchone()[0]
     # Compare what the pack stores, so an edit that changes nothing on the phone costs nothing.
-    shown = "round(kcal,1), round(protein,1), round(carbs,1), round(fat,1), round(satfat,1), round(sugars,1), round(fiber,1), round(sodium_mg), round(serving_quantity,1), basis, name, brand, serving_size, w_energy, w_parts, w_zero, w_store, fixed_energy, source"
+    shown = "round(kcal,1), round(protein,1), round(carbs,1), round(fat,1), round(satfat,1), round(sugars,1), round(fiber,1), round(sodium_mg), round(serving_quantity,1), basis, name, brand, serving_size, w_energy, w_parts, w_zero, w_store, w_serving, w_photo, w_total, fixed_energy, source"
     changed = os.path.join(a.out, "changed.parquet")
     con.execute(f"""copy (with o as (select barcode, hash({shown}) h from '{a.base}') select n.* from (select *, hash({shown}) h from '{a.products}') n
         left join o using(barcode) where o.h is null or o.h <> n.h) to '{changed}' (format parquet)""")

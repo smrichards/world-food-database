@@ -5,7 +5,7 @@
 set -euo pipefail
 W=$(realpath "$1"); DAY=$2; URL=$3; FULL=${4:-}; cd "$(dirname "$0")"; mkdir -p "$W/out"
 python3 extract_off.py "$W/off.csv.gz" "$W/off.parquet"
-extra=(); [ -f ../data/recovered.parquet ] && extra+=(--recovered ../data/recovered.parquet); [ -f ../data/discontinued.parquet ] && extra+=(--also ../data/discontinued.parquet)
+extra=(); [ -f ../data/recovered.parquet ] && extra+=(--recovered ../data/recovered.parquet); [ -f ../data/discontinued.parquet ] && extra+=(--also ../data/discontinued.parquet); [ -f ../data/photo_readings.parquet ] && extra+=(--photos ../data/photo_readings.parquet)
 python3 clean.py "$W/off.parquet" "$W/products.parquet" "${extra[@]}"
 python3 extract_usda.py "$W/usda" "$W/usda.parquet"
 python3 slim_usda.py "$W/usda.parquet" "$W/usda_slim.parquet"

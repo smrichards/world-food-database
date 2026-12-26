@@ -11,7 +11,8 @@ start of the file and a block ends where the next begins (the last at end of fil
   | n x u8 flags | n x u8 source | n x u16 day the record last changed (days since 2010-01-01; 0 unknown)
   | names | brands | serving texts: each UTF-8, entries joined by "\\n"
 Flags: 1 per 100 ml (else per 100 g), 2 energy disagrees with macros, 4 a part exceeds its whole, 8 all zeros,
-       16 shop's own code (another shop may reuse it), 32 energy corrected from kJ, 64 read from the label photo or worked out"""
+       16 shop's own code (another shop may reuse it), 32 energy corrected, 64 read from the label photo or worked out,
+       128 unusual for its kind, perhaps one serving"""
 import argparse, datetime, html, json, re, string, struct, zlib
 from concurrent.futures import ProcessPoolExecutor
 import numpy as np, duckdb
@@ -41,8 +42,8 @@ def block(rows):
     for k in COLUMNS:
         q = quantise(rows[k], 1 if k == "sodium_mg" else 10).view("u1")
         out += [q[0::2].tobytes(), q[1::2].tobytes()]
-    flags = [(b == "ml") | e << 1 | pt << 2 | z << 3 | s << 4 | bool(f) << 5 | src.startswith("off-") << 6 for b, e, pt, z, s, f, src in
-             zip(rows["basis"], rows["w_energy"], rows["w_parts"], rows["w_zero"], rows["w_store"], rows["fixed_energy"], rows["source"])]
+    flags = [(b == "ml") | e << 1 | pt << 2 | z << 3 | s << 4 | bool(f) << 5 | src.startswith("off-") << 6 | bool(dbt) << 7 for b, e, pt, z, s, f, src, dbt in
+             zip(rows["basis"], rows["w_energy"], rows["w_parts"], rows["w_zero"], rows["w_store"], rows["fixed_energy"], rows["source"], rows["doubt"])]
     out += [bytes(flags), bytes(SOURCES[s] for s in rows["source"])]
     days = np.array([0 if not u else max(0, min(65535, int(u / 86400) - 14610)) for u in rows["updated"]], dtype="<u2").view("u1")
     out += [days[0::2].tobytes(), days[1::2].tobytes()]
@@ -62,8 +63,8 @@ def read_meta(path):
     with open(path, "rb") as f: return json.loads(f.read(struct.unpack("<4sI", f.read(8))[1]))
 def build(products, out, where="true", block_size=1024, layer="Open Food Facts", date=None, workers=3, limit=None, extra=None):
     con = duckdb.connect(); con.execute("set threads=2")
-    names = ["barcode", "name", "brand", "serving_size", "basis", "source", "updated", "fixed_energy", "w_energy", "w_parts", "w_zero", "w_store"] + COLUMNS
-    cur = con.execute(f"select {','.join(names)} from '{products}' where {where} order by barcode" + (f" limit {limit}" if limit else ""))
+    names = ["barcode", "name", "brand", "serving_size", "basis", "source", "updated", "fixed_energy", "w_energy", "w_parts", "w_zero", "w_store", "doubt"] + COLUMNS
+    cur = con.execute(f"select {','.join(n for n in names if n != "doubt" and n not in COLUMNS)}, (coalesce(w_serving,false) or coalesce(w_photo,false) or coalesce(w_total,false)) as doubt, {','.join(COLUMNS)} from '{products}' where {where} order by barcode" + (f" limit {limit}" if limit else ""))
     def chunks():
         while rows := cur.fetchmany(block_size): yield dict(zip(names, map(list, zip(*rows))))
     count = 0; blocks = []
@@ -73,7 +74,7 @@ def build(products, out, where="true", block_size=1024, layer="Open Food Facts",
             while len(pending) > n: blocks.append(pending.pop(0).result())
         for ch in chunks(): count += len(ch["barcode"]); pending.append(pool.submit(block, ch)); drain(24)
         drain(0)
-    meta = {"format": "world-food-pack-v1", "check": "world-food-check-v1", "layer": layer, "products": count, "blockSize": block_size,
+    meta = {"format": "world-food-pack-v1", "check": "world-food-check-v2", "layer": layer, "products": count, "blockSize": block_size,
             "date": date or datetime.date.today().isoformat(), **CREDITS[layer]} | (extra or {})
     return count, write(out, blocks, meta)
 if __name__ == "__main__":

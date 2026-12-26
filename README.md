@@ -1,6 +1,6 @@
 # World food database
 
-Nutrition for about 3.4 million packaged foods by barcode, in files small enough to keep on a phone and search with no network.
+Nutrition for about 3.5 million packaged foods by barcode, in files small enough to keep on a phone and search with no network.
 
 **The first release is not out yet.** Downloads will be under [Releases](../../releases): `manifest.json` in the `current` release will name the newest files, with their sizes and SHA-256.
 
@@ -20,19 +20,18 @@ Contains information from Open Food Facts, © Open Food Facts contributors, whic
 
 ## What was changed
 
-Barcodes with a wrong check digit are left out, and one record is kept per barcode. Impossible records are refused. Energy typed in kilojoules as
-kilocalories is converted. Records whose numbers disagree carry a warning flag. A missing nutrient stays missing; it is never written as zero.
+Barcodes with a wrong check digit are left out, and one record is kept per barcode. Impossible records are refused. Calories are corrected when the
+cause is clear, such as kilojoules typed as kilocalories. About 73,000 products have values read from their own label photo on Open Food Facts, either
+because the record had none or because the newest clear photo disagreed. Records that still look doubtful carry a warning flag. A missing nutrient stays
+missing; it is never written as zero. Everything read from photos is in `data/`, under the ODbL too.
 
-The data is crowd-entered. In a check of 135 records against photographs of their labels, 81.5% matched on calories, protein, carbohydrate and fat
+The data is crowd-entered. In a check of 137 records against photographs of their labels, 81.8% matched on calories, protein, carbohydrate and fat
 together. **Check the package when it matters, especially for allergies or a medical diet.** This is not medical advice, and there is no warranty.
 
 ## Building it
 
 `build/run.sh` does everything the weekly job (`.github/workflows/release.yml`) does, and `python3 -m unittest tests/test_build.py` checks the rules
-on made-up products. The weekly schedule is off until the first release has been checked.
-
-Known fault being fixed: `clean.py` corrects some calorie figures that were right, because it trusts a kilojoule value that is often calculated from
-the same record.
+on made-up products.
 
 ## File format (`world-food-pack-v1`)
 
@@ -52,5 +51,5 @@ n u8 flags | n u8 source | n u16 day last changed (days since 2010-01-01, low by
 names, brands, serving texts: UTF-8, each ending in "\n"
 ```
 
-Flags: 1 per 100 ml · 2 energy disagrees with the other numbers · 4 a part exceeds its whole · 8 all zeros · 16 a shop's own code · 32 energy converted
-from kJ · 64 worked out, or read from a label photo. A delta's meta JSON also has `baseSHA256` and `removed`, the barcodes to drop.
+Flags: 1 per 100 ml · 2 energy disagrees with the other numbers · 4 a part exceeds its whole · 8 all zeros · 16 a shop's own code · 32 energy
+corrected · 64 worked out, or read from a label photo · 128 unusual for its kind, perhaps one serving. A delta's meta JSON also has `baseSHA256` and `removed`, the barcodes to drop.

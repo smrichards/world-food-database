@@ -1,0 +1,40 @@
+# Builds the database and updates the `current` release. The weekly schedule is off until the first release has been checked;
+# to switch it on, uncomment it. A full file is rebuilt in the first week of each quarter, other weeks add a small delta.
+name: Release
+on:
+  # schedule: [{cron: "23 4 * * 0"}]
+  workflow_dispatch: {inputs: {full: {description: "Publish a new full file", type: boolean, default: false}}}
+permissions: {contents: write}
+concurrency: release
+env:
+  GH_TOKEN: ${{ github.token }}
+  GH_REPO: ${{ github.repository }}
+  # USDA publishes twice a year; update the date when it does.
+  USDA: https://fdc.nal.usda.gov/fdc-datasets/FoodData_Central_branded_food_csv_2026-10-29.zip
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - run: pip install duckdb==2.0.1 pyarrow numpy && python3 -m unittest tests/test_build.py
+      - name: Download
+        run: |
+          mkdir -p work/usda work/previous
+          curl -fsS --retry 5 -o work/off.csv.gz https://openfoodfacts-ds.s3.eu-west-3.amazonaws.com/en.openfoodfacts.org.products.csv.gz
+          gzip -t work/off.csv.gz
+          curl -fsS --retry 5 -o work/usda.zip "$USDA"
+          unzip -qoj work/usda.zip '*/branded_food.csv' '*/food.csv' '*/food_nutrient.csv' -d work/usda && rm work/usda.zip
+      - name: Previous release
+        run: |
+          if gh release view current >/dev/null 2>&1; then gh release download current -D work/previous -p manifest.json -p base-products.parquet; else echo "No release yet"; fi
+      - name: Build and check
+        env: {FULL: "${{ inputs.full }}"}
+        run: |
+          full=""; if [ "$FULL" = true ] || { [ "$(date +%-d)" -le 7 ] && [ $(( $(date +%-m) % 3 )) -eq 1 ]; }; then full=full; fi
+          ./build/run.sh work "$(date +%F)" "https://github.com/$GH_REPO/releases/download/current/" $full
+      - name: Publish, manifest last so a phone never sees a missing file
+        run: |
+          gh release view current >/dev/null 2>&1 || gh release create current -t "World food database" -n "Start from manifest.json. world files: derived from Open Food Facts, © Open Food Facts contributors, ODbL 1.0. usda files: USDA FoodData Central, CC0."
+          for f in work/out/*.bwf work/out/base-products.parquet; do if [ -f "$f" ]; then gh release upload current --clobber "$f"; fi; done
+          gh release upload current --clobber work/out/manifest.json

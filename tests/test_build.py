@@ -1,0 +1,40 @@
+"""python3 -m unittest tests/test_build.py (needs duckdb, numpy, pyarrow). Made-up products, only to find bugs."""
+import gzip, json, os, subprocess, sys, tempfile, unittest
+import duckdb
+HERE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "build")
+COLS = """code product_name generic_name quantity brands brand_owner owner countries_tags categories_tags serving_size no_nutrition_data
+data_quality_errors_tags image_nutrition_url energy-kcal_100g energy-kj_100g energy_100g proteins_100g carbohydrates_100g carbohydrates-total_100g
+fat_100g saturated-fat_100g sugars_100g fiber_100g salt_100g sodium_100g polyols_100g erythritol_100g alcohol_100g serving_quantity
+unique_scans_n last_modified_t last_updated_t""".split()
+def run(*args): return subprocess.run([sys.executable, *args], cwd=HERE, capture_output=True, text=True)
+def row(code, kcal, p, c, f, **more):
+    v = {"code": code, "product_name": 'A "quoted" name', "energy-kcal_100g": kcal, "proteins_100g": p, "carbohydrates_100g": c, "fat_100g": f, "last_modified_t": 1760000000}
+    v.update({k.replace("__", "-"): x for k, x in more.items()}); return "\t".join(str(v.get(k, "")) for k in COLS)
+class WorldFood(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.t = tempfile.TemporaryDirectory(); d = cls.t.name
+        rows = [row("0012345678905", 400, 10, 60, 13.3, sugars_100g=5), row("96385074", 42, 0, 10.6, 0, quantity="330 ml"),
+                row("4006381333931", 1674, 10, 60, 13.3), row("4006381333932", 400, 10, 60, 13.3), row("5901234123457", 400, 90, 60, 13),
+                row("0036000291452", "", 10, 60, 13), row("8712345678906", 100, 10, 60, 13.3), row("012345678905", 90, 1, 1, 1)]
+        with gzip.open(d + "/off.csv.gz", "wt") as f: f.write("\t".join(COLS) + "\n" + "\n".join(rows) + "\n")
+        for args in (["extract_off.py", d+"/off.csv.gz", d+"/off.parquet"], ["clean.py", d+"/off.parquet", d+"/p.parquet"], ["pack.py", d+"/p.parquet", d+"/w.bwf"]):
+            r = run(*args); assert r.returncode == 0, r.stderr
+        cls.p = {x["barcode"]: x for x in duckdb.sql(f"select * from '{d}/p.parquet'").to_arrow_table().to_pylist()}
+    @classmethod
+    def tearDownClass(cls): cls.t.cleanup()
+    def test_codes(self):
+        self.assertIn(12345678905, self.p); self.assertIn(96385074, self.p)
+        self.assertNotIn(4006381333932, self.p, "wrong check digit"); self.assertNotIn(5901234123457, self.p, "more nutrients than food")
+        self.assertNotIn(36000291452, self.p, "missing energy is never guessed")
+    def test_duplicate_code_keeps_the_consistent_record(self): self.assertEqual(self.p[12345678905]["kcal"], 400)
+    def test_missing_is_not_zero(self): self.assertIsNone(self.p[12345678905]["fiber"]); self.assertEqual(self.p[12345678905]["sugars"], 5)
+    def test_kilojoules_typed_as_calories(self): self.assertAlmostEqual(self.p[4006381333931]["kcal"], 400, delta=1); self.assertTrue(self.p[4006381333931]["fixed_energy"])
+    def test_disagreeing_energy_is_flagged(self): self.assertTrue(self.p[8712345678906]["w_energy"])
+    def test_volume_basis(self): self.assertEqual(self.p[96385074]["basis"], "ml")
+    def test_pack_reads_back(self): r = run("verify.py", self.t.name+"/w.bwf", self.t.name+"/p.parquet"); self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+    def test_release_refuses_a_collapse(self):
+        d = self.t.name; open(d+"/m.json", "w").write(json.dumps({"base": {"sha256": "x"}})); duckdb.sql(f"copy (select * from '{d}/p.parquet' limit 1) to '{d}/few.parquet' (format parquet)")
+        r = run("release.py", d+"/few.parquet", d+"/rel", "--url", "https://example.invalid/", "--base", d+"/p.parquet", "--base-manifest", d+"/m.json")
+        self.assertNotEqual(r.returncode, 0); self.assertIn("Refused", r.stderr)
+if __name__ == "__main__": unittest.main()

@@ -26,6 +26,14 @@ kilocalories is converted. Records whose numbers disagree carry a warning flag. 
 The data is crowd-entered. In a check of 135 records against photographs of their labels, 81.5% matched on calories, protein, carbohydrate and fat
 together. **Check the package when it matters, especially for allergies or a medical diet.** This is not medical advice, and there is no warranty.
 
+## Building it
+
+`build/run.sh` does everything the weekly job (`.github/workflows/release.yml`) does, and `python3 -m unittest tests/test_build.py` checks the rules
+on made-up products. The weekly schedule is off until the first release has been checked.
+
+Known fault being fixed: `clean.py` corrects some calorie figures that were right, because it trusts a kilojoule value that is often calculated from
+the same record.
+
 ## File format (`world-food-pack-v1`)
 
 Little endian. Values are per 100 g, or per 100 ml when flag 1 is set.

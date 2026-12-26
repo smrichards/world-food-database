@@ -2,7 +2,7 @@
 
 Nutrition for about 3.4 million packaged foods by barcode, in files small enough to keep on a phone and search with no network.
 
-**Downloads are under [Releases](../../releases).** `manifest.json` in the `current` release always names the newest files, with their sizes and SHA-256.
+**The first release is not out yet.** Downloads will be under [Releases](../../releases): `manifest.json` in the `current` release will name the newest files, with their sizes and SHA-256.
 
 | File | From | Licence |
 |---|---|---|

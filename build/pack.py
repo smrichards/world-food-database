@@ -13,7 +13,7 @@ start of the file and a block ends where the next begins (the last at end of fil
 Flags: 1 per 100 ml (else per 100 g), 2 energy disagrees with macros, 4 a part exceeds its whole, 8 all zeros,
        16 shop's own code (another shop may reuse it), 32 energy corrected, 64 read from the label photo or worked out,
        128 unusual for its kind, perhaps one serving"""
-import argparse, datetime, html, json, re, string, struct, zlib
+import argparse, datetime, html, json, multiprocessing, re, string, struct, zlib
 from concurrent.futures import ProcessPoolExecutor
 import numpy as np, duckdb
 SOURCES = {"off": 0, "off-kj": 1, "off-serving": 2, "off-derived_energy": 3, "off-prepared": 4, "off-ocr_json": 5, "off-ocr_local": 6, "off-direct": 7, "off-older_export": 8, "usda": 9}
@@ -68,7 +68,8 @@ def build(products, out, where="true", block_size=1024, layer="Open Food Facts",
     def chunks():
         while rows := cur.fetchmany(block_size): yield dict(zip(names, map(list, zip(*rows))))
     count = 0; blocks = []
-    with ProcessPoolExecutor(workers) as pool:
+    # Same way of starting helpers on every Python version and system.
+    with ProcessPoolExecutor(workers, mp_context=multiprocessing.get_context("spawn")) as pool:
         pending = []
         def drain(n):
             while len(pending) > n: blocks.append(pending.pop(0).result())

@@ -41,4 +41,11 @@ class WorldFood(unittest.TestCase):
         d = self.t.name; open(d+"/m.json", "w").write(json.dumps({"base": {"sha256": "x"}})); duckdb.sql(f"copy (select * from '{d}/p.parquet' limit 1) to '{d}/few.parquet' (format parquet)")
         r = run("release.py", d+"/few.parquet", d+"/rel", "--url", "https://example.invalid/", "--base", d+"/p.parquet", "--base-manifest", d+"/m.json")
         self.assertNotEqual(r.returncode, 0); self.assertIn("Refused", r.stderr)
+    def test_full_release_then_delta(self):
+        d = self.t.name; url = "https://example.invalid/"; b = f"{d}/p.parquet"
+        r = run("release.py", b, d+"/full", "--url", url, "--date", "2026-01-01"); self.assertEqual(r.returncode, 0, r.stderr)
+        duckdb.sql(f"copy (select * replace(case when barcode=96385074 then 50.0 else kcal end as kcal) from '{b}' where barcode<>4006381333931) to '{d}/next.parquet' (format parquet)")
+        r = run("release.py", d+"/next.parquet", d+"/delta", "--url", url, "--date", "2026-01-08", "--base", b, "--base-manifest", d+"/full/manifest.json", "--force")
+        self.assertEqual(r.returncode, 0, r.stderr); m = json.loads(open(d+"/delta/manifest.json").read())
+        self.assertEqual((m["base"]["date"], m["delta"]["products"], m["delta"]["removed"], m["delta"]["baseSHA256"]), ("2026-01-01", 1, 1, m["base"]["sha256"]))
 if __name__ == "__main__": unittest.main()
